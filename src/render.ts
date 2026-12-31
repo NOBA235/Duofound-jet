@@ -1,4 +1,4 @@
-﻿import {rad, HALF,TAU,unit,course,type Course,type Shot} from './course.ts'
+﻿import {rad, HALF,TAU,unit,course,distance,type Course,type Shot} from './course.ts'
 import {bot,type Run} from './recorder.ts'
 import {FULL} from './match.ts'
 const canvas=document.querySelector('canvas')!, screen=canvas.getContext('2d')!
@@ -171,15 +171,18 @@ function shot(s:Shot,t:number,mask:number,other:number){
 }
 const demo=course(699,'demo')
 const d1=bot(demo,Array(9).fill(3),'C'),d2=bot(demo,Array(9).fill(5),'O')
+const sky=document.getElementById('sky')!
 export function attract(ms:number){
  const phase=(ms*.032+116)%134
  const t=phase<100?99+phase:199
- const separation=phase<100?0:Math.sin((phase-100)*Math.PI/34)
- draw(demo,t,d1.trace[Math.floor(t)]+unit(separation*17),2,d2.trace[Math.floor(t)]-unit(separation*17),4,true)
+ const separation=low||phase<70?0:(1-Math.cos((phase-70)*TAU/64))/2
+ const sample=Math.max(130,Math.floor(t))
+ draw(demo,t,d1.trace[sample]-unit(separation*27),2,d2.trace[sample]+unit(separation*26),4,true)
 }
 export function draw(course:Course,t:number,angle:number,mask:number,second?:number,other=0,demo=false){
  if(isDemo!==demo){isDemo=demo;resize()}
  clock=performance.now()
+ if(!low)sky.style.transform='translate3d('+Math.sin(clock*.00025)*3+'px,'+Math.cos(clock*.00033)*2+'px,0) scale(1.012)'
  c.clearRect(-x,-y,innerWidth,innerHeight)
  atmosphere()
  c.drawImage(cache,-cache.width/(2*d),-cache.height/(2*d),cache.width/d,cache.height/d)
@@ -194,17 +197,26 @@ export function draw(course:Course,t:number,angle:number,mask:number,second?:num
  }
  if(second!==undefined)shield(second,orange,'B')
  shield(angle,blue,second!==undefined?'A':'')
+ if(second!==undefined&&distance(angle,second)<HALF*2){
+   arc(r+Math.max(6,r*.034),orange,3,rad(second-HALF),rad(second+HALF))
+ }
  for(const s of course.shots)if(!demo||s.id===1||s.id===2)shot(s,t,mask,other)
 }
-export function tags(a:Run,b:Run,t:number,freeze:boolean){
+export function tags(a:Run,b:Run,t:number,freeze:boolean,manifest:Course){
+ if(!freeze&&distance(a.trace[Math.floor(t)],b.trace[Math.floor(t)])<unit(49))return
  for(const run of [a,b]){
-  const angle=rad(run.trace[Math.floor(t)]),col=run===a?blue:orange
+  const saved=freeze?manifest.shots.find(s=>s.tick===t&&run.mask&1<<s.id):undefined
+  const angle=rad(saved?.angle??run.trace[Math.floor(t)]),col=run===a?blue:orange
   const dist=freeze?.79:.7
   const X=r*dist*Math.cos(angle),Y=r*dist*Math.sin(angle)
   c.save()
   c.font='600 '+Math.max(12,Math.min(19,r*.059))+'px "Space Grotesk"'
   const text=run.name+(freeze&&innerWidth>640?' · SAVE':'')
   const width=c.measureText(text).width+16
+  if(freeze){
+   c.strokeStyle=col;c.lineWidth=1.5;c.beginPath();c.moveTo(X,Y)
+   c.lineTo(r*Math.cos(angle),r*Math.sin(angle));c.stroke()
+  }
   c.fillStyle='#03091bf5';c.fillRect(X-width/2,Y-15,width,30)
   c.textAlign='center';c.textBaseline='middle';c.fillStyle=col;c.fillText(text,X,Y)
   c.restore()

@@ -140,3 +140,20 @@ nav button{margin:0}nav .tool{color:#f1f6ff;background-color:#07162de6}nav .tool
 [data-screen=wall] footer{font-size:3vmin}
 dialog:has(iframe){width:90vw;max-width:1300px;padding:54px 12px 12px}
 iframe{display:block;border:0;width:100%;aspect-ratio:16/9}
+body:is([data-screen=play],[data-screen=ready]) nav{display:flex;inset:auto var(--pad) var(--g) auto}
+body:not([data-screen=home]) nav :is(#board,#expand,#settings){display:none}
+body.low #sky{transform:none!important}
+header .names{margin:0}
+@media(min-aspect-ratio:4/3){
+ body:is([data-screen=save],[data-screen=freeze],[data-screen=wall],[data-screen=full]) footer{left:var(--pad);bottom:var(--g);transform:none;text-align:left;max-width:28vw}
+ footer .names{margin:0;gap:.6em}
+ footer .names em{font-size:min(4.2vmin,2.8vw)}
+ #clock{left:var(--pad);transform:none;bottom:var(--g)}
+}
+@media(orientation:portrait){
+ article:before{opacity:.38}
+ article p,.key{text-shadow:0 0 6px #000,0 0 8px #000}
+ [data-screen=freeze] h2{font-size:5.6vw}
+ [data-screen=full] header .names{gap:.4em}
+ [data-screen=full] header .names em{font-size:5vw}
+}

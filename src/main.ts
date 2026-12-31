@@ -55,8 +55,8 @@ function play(){
  enter('play');hud()
 }
 function interrupt(){
- session=undefined;clear();enter('halt')
- html(state,'<h2>RUN PAUSED</h2>Incomplete run discarded.'+btn('play','RESTART','primary'))
+ guestMode=false;silence();session=undefined;clear();enter('halt')
+ html(state,'<h2>RUN INTERRUPTED</h2>Incomplete run discarded.'+btn('play','RESTART','primary'))
 }
 function action(){
  if(state==='home'||state==='halt')start()
@@ -182,8 +182,8 @@ document.addEventListener('click',async e=>{
 for(const ev of ['pointerdown','keydown','pointermove'])addEventListener(ev,()=>idle=performance.now())
 function replay(t:number){
  draw(c,t,sampleAt(a,t),a.mask,sampleAt(b,t),b.mask)
- if(state==='freeze'&&save?.split)tags(a,b,t,true)
- else if(state==='save')tags(a,b,t,false)
+ if(state==='freeze'&&save?.split)tags(a,b,t,true,c)
+ else if(state==='save')tags(a,b,t,false,c)
 }
 function reveal(ms:number){
  if(state==='solo'){
@@ -288,3 +288,4 @@ async function init(){
  home();requestAnimationFrame(frame)
 }
 void init()
+

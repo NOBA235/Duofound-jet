@@ -54,9 +54,10 @@ function frame(now:number){
   const [a,b]=snap!.duo!
   const t=save?highlight(save,phase*.75):Math.min(1799,phase*.42)
   draw(snap!.course,t,sampleAt(a,t),a.mask,sampleAt(b,t),b.mask)
-  if(save?.split&&t===save.shot.tick)tags(a,b,t,true)
+  if(save?.split&&t===save.shot.tick)tags(a,b,t,true,snap!.course)
  }
  requestAnimationFrame(frame)
 }
 if(!wire)app.textContent='This browser does not support a spectator connection.'
 else requestAnimationFrame(frame)
+

@@ -11,8 +11,8 @@ export function controls(current:()=>Session|undefined,action:()=>void,cancel:()
   }
   addEventListener('pointerdown',e=>{
     if(!e.isPrimary||!(e.target instanceof HTMLCanvasElement))return
-    pointer=e.pointerId;e.target.setPointerCapture(pointer)
-    action();point(e)
+    action();pointer=e.pointerId;e.target.setPointerCapture(pointer)
+    point(e)
   })
   addEventListener('pointermove',point)
   addEventListener('pointerup',e=>{if(pointer===e.pointerId)pointer=-1})
@@ -36,3 +36,4 @@ export function controls(current:()=>Session|undefined,action:()=>void,cancel:()
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&current())cancel()})
   return ()=>{keys.clear();pointer=-1}
 }
+
