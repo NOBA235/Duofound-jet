@@ -1,4 +1,5 @@
-﻿import {Vault,fresh} from './storage.ts'
+﻿import {Broadcast} from './transport.ts'
+import {Vault,fresh} from './storage.ts'
 import {TICKS,callSign,wrap} from './course.ts'
 import {Session,count} from './game.ts'
 import {controls} from './input.ts'
@@ -9,7 +10,7 @@ import {match} from './match.ts'
 import {selectSave,highlight,sampleAt,through,type Save} from './replay.ts'
 import {rankings,btn,html,homeUI,hud,mark,names,result,value} from './ui.ts'
 
-const vault=new Vault()
+const vault=new Vault(),cast=new Broadcast()
 let board=vault.board,c=board.course,guestMode=false,guest:Run|undefined
 let lock=false
 function status(){value('status',vault.warning)}
@@ -68,13 +69,16 @@ async function finish(){
   html(state,'<h2>GUEST PINNED</h2>Visitors can now compare against this run.'+btn('next','DONE'))
   return
  }
+ const oldLead=board.top[0]?.key
  const m=board.add(meta)!
  if(m.best)vault.latest=[a.id,m.best.b]
  await vault.write(a)
  if(m.best){
   const partner=await vault.load(board.runs.get(m.best.b)!)
+  cast.update(board,[a,partner],!!oldLead&&oldLead!==board.top[0].key)
   begin(partner,m.best.b===m.leader!.id?partner:await vault.load(m.leader!),m.n)
  }else{
+  cast.update(board)
   const pool=[bot(c,[5,3,5,2,3,5,3,4,5],'SOL','house','sol',2850),bot(c,[3,5,3,5,4,3,5,3,2],'ASH','house','ash',3300)]
   const h=match(a,pool)
   begin(pool.find(x=>x.id===h.best!.b)!,h.leader as Run,h.n)
@@ -105,10 +109,11 @@ function full(){
  enter('full');html(state,'<header>'+names(a,b)+btn('skip','SKIP')+'</header><footer>'+badge()+' · FULL REPLAY <span id="score"></span></footer>')
 }
 const dialog=document.querySelector('dialog')!
+dialog.addEventListener('close',()=>panel.replaceChildren())
 const panel=document.getElementById('panel')!
 function settings(){
  panel.innerHTML='<h2>SETTINGS</h2>Move the pointer, drag or rotate with A / D or the arrow keys. Press Esc to leave a run.'+btn('effects','Lower effects · '+(low?'On':'Off'))+
- '<h3>Host controls</h3>'+btn('pin','Record guest challenge')+
+ '<h3>Host controls</h3>'+btn('wall','Open spectator wall')+btn('preview','Preview wall')+btn('pin','Record guest challenge')+
  btn('export','Export summary')+btn('fresh','Start fresh board')+
  '<small>'+(vault.warning||'Stored on this device')+' · '+board.runs.size+' runs</small>'
 }
@@ -133,6 +138,8 @@ document.addEventListener('click',async e=>{
   dialog.showModal()
  }
  if(id==='close')dialog.close()
+ if(id==='wall')window.open('?screen=wall','duo-wall')
+ if(id==='preview')panel.innerHTML='<iframe title="Spectator preview" src="?screen=wall"></iframe>'
  if(id==='export'){
   const url=URL.createObjectURL(new Blob([JSON.stringify(vault.summary(),null,2)],{type:'application/json'}))
   const link=document.createElement('a');link.href=url;link.download='duo-summary.json';link.click()
@@ -143,7 +150,7 @@ document.addEventListener('click',async e=>{
  if(id==='fresh')panel.innerHTML='<h2>NEW CHALLENGE?</h2>Start a separate course and empty board. The current event remains archived on this device if storage is available.'+btn('confirm','Confirm fresh board')
  if(id==='confirm'){
   lock=true;board=vault.board=fresh();c=board.course;guest=undefined;vault.latest=undefined
-  await vault.write();lock=false;dialog.close();home()
+  await vault.write();cast.update(board);lock=false;dialog.close();home()
  }
  if(id==='effects'){effects(!low);settings()}
  if(id==='sample')demo()
@@ -212,6 +219,10 @@ function reveal(ms:number){
 }
 function frame(now:number){
  const ms=Math.max(0,now-since)
+ if(now>=cast.next){
+  const g=session?.game
+  cast.pulse(now,g&&state==='play'&&!guestMode?{name:player,angle:g.angle,tick:g.tick,mask:g.mask}:undefined)
+ }
  if(state==='pinned'&&ms>4000)home()
  if(state==='home'||state==='halt'){
   attract(ms)
@@ -253,6 +264,12 @@ function frame(now:number){
 async function init(){
  await vault.init();board=vault.board;c=board.course
  if(board.guest)try{guest=await vault.load(board.guest)}catch{vault.warning='Guest replay failed validation'}
+ if(vault.latest){
+  try{
+   const [id1,id2]=vault.latest
+   cast.update(board,[await vault.load(board.runs.get(id1)!),await vault.load(board.runs.get(id2)!)])
+  }catch{vault.warning='Latest replay failed validation';cast.update(board)}
+ }else cast.update(board)
  home();requestAnimationFrame(frame)
 }
 void init()

@@ -130,3 +130,13 @@ li strong{float:right}
 @media(max-height:550px) and (orientation:landscape){.primary{height:8vmin;min-height:34px;font-size:5vmin}.attract p{font-size:3vmin}.attract .tag,.link{font-size:2.25vmin}footer{font-size:11px}.demo{top:6%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 nav button{margin:0}nav .tool{color:#f1f6ff;background-color:#07162de6}nav .tool:hover{background-color:#143968}
+.wall{width:min(82vw,85vmin);background:linear-gradient(90deg,transparent,#041127ed 13%,#041127ed 87%,transparent);padding:3vmin 0}
+.wall ol{padding:0;list-style:none}
+.wall li{display:flex;align-items:center;justify-content:space-between;padding:.54vmin;font:italic 800 3.6vmin var(--display)}
+.wall b{color:#94a4c9;width:12%}
+.wall em{color:var(--blue);width:29%}
+.wall em+em{color:var(--hot)}
+.wall strong{font-size:3.6vmin}
+[data-screen=wall] footer{font-size:3vmin}
+dialog:has(iframe){width:90vw;max-width:1300px;padding:54px 12px 12px}
+iframe{display:block;border:0;width:100%;aspect-ratio:16/9}
