@@ -13,7 +13,21 @@ import {rankings,btn,html,homeUI,hud,mark,names,result,value} from './ui.ts'
 const vault=new Vault(),cast=new Broadcast()
 let board=vault.board,c=board.course,guestMode=false,guest:Run|undefined
 let lock=false
-function status(){value('status',vault.warning)}
+let offline=''
+function status(){value('status',vault.warning||offline)}
+async function prepare(){
+ if(!import.meta.env.PROD||!('serviceWorker'in navigator))return
+ try{
+  await navigator.serviceWorker.register('/sw.js')
+  const reg=await navigator.serviceWorker.ready
+  const check=new MessageChannel()
+  check.port1.onmessage=e=>{
+   offline=e.data?'Offline ready':'Offline cache incomplete'
+   status();check.port1.close()
+  }
+  reg.active?.postMessage('verify',[check.port2])
+ }catch{offline='Offline cache unavailable';status()}
+}
 let state='home',since=0,session:Session|undefined,player='',idle=0
 let a:Run,b:Run,best:Run,leader:Run,save:Save|undefined,compared=0
 let sample=false,mode='best'
@@ -262,6 +276,7 @@ function frame(now:number){
  requestAnimationFrame(frame)
 }
 async function init(){
+ void prepare()
  await vault.init();board=vault.board;c=board.course
  if(board.guest)try{guest=await vault.load(board.guest)}catch{vault.warning='Guest replay failed validation'}
  if(vault.latest){
