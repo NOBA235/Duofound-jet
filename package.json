@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "simulate": "node scripts/simulate.mjs",
     "qa:booth": "node scripts/booth.mjs",
-    "qa:screens": "node scripts/screens.mjs"
+    "qa:screens": "node scripts/screens.mjs",
+    "qa:resets": "node scripts/resets.mjs"
   },
   "devDependencies": {
     "@fontsource/barlow-condensed": "^6.0.2",
