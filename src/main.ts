@@ -1,16 +1,18 @@
-﻿import './style.css'
-import {course,TICKS,callSign,unit,wrap} from './course.ts'
+﻿import {Vault,fresh} from './storage.ts'
+import {TICKS,callSign,wrap} from './course.ts'
 import {Session,count} from './game.ts'
 import {controls} from './input.ts'
 import {sound,enable,silence,toggle,muted} from './sound.ts'
 import {draw,attract,tags,effects,low} from './render.ts'
 import {bot,record,samples,type Run} from './recorder.ts'
-import {Board,match} from './match.ts'
+import {match} from './match.ts'
 import {selectSave,highlight,sampleAt,through,type Save} from './replay.ts'
 import {rankings,btn,html,homeUI,hud,mark,names,result,value} from './ui.ts'
 
-let c=course(42,'first'),board=new Board(c)
-const traces=new Map<string,Run>()
+const vault=new Vault()
+let board=vault.board,c=board.course,guestMode=false,guest:Run|undefined
+let lock=false
+function status(){value('status',vault.warning)}
 let state='home',since=0,session:Session|undefined,player='',idle=0
 let a:Run,b:Run,best:Run,leader:Run,save:Save|undefined,compared=0
 let sample=false,mode='best'
@@ -19,14 +21,16 @@ function enter(s:string){
  state=s;since=performance.now()
 }
 function home(){
- silence();player='';save=undefined
+ if(lock)return
+ guestMode=false;silence();player='';save=undefined;status()
  session=undefined;sample=false;mode='best';clear();enter('home');homeUI()
 }
 function start(){
+ if(lock)return
  enable();sound('ready')
  clear();sample=false;mode='best'
  session=new Session(c,performance.now())
- player=callSign(Math.floor(Math.random()*12000))
+ player=guestMode?'GUEST':callSign(board.runs.size+1)
  enter('ready')
  html(state,'<h2>READY</h2>'+player+' · Tap or press Space to skip')
 }
@@ -52,18 +56,33 @@ function demo(){
  const m=match(a,pool)
  begin(pool.find(x=>x.id===m.best!.b)!,m.leader as Run,m.n)
 }
-function finish(){
- a=record(session!.game,crypto.randomUUID(),player,'live',Date.now())
- session=undefined;clear()
- traces.set(a.id,a)
+async function finish(){
+ a=record(session!.game,crypto.randomUUID(),player,guestMode?'guest':'live',Date.now())
+ session=undefined;clear();lock=true;enter('saving')
  const {trace,...meta}=a
+ try{
+ if(guestMode){
+  board.guest=meta;guest=a
+  await vault.write(a)
+  enter('pinned')
+  html(state,'<h2>GUEST PINNED</h2>Visitors can now compare against this run.'+btn('next','DONE'))
+  return
+ }
  const m=board.add(meta)!
- if(m.best)begin(traces.get(m.best.b)!,traces.get(m.leader!.id)!,m.n)
- else{
+ if(m.best)vault.latest=[a.id,m.best.b]
+ await vault.write(a)
+ if(m.best){
+  const partner=await vault.load(board.runs.get(m.best.b)!)
+  begin(partner,m.best.b===m.leader!.id?partner:await vault.load(m.leader!),m.n)
+ }else{
   const pool=[bot(c,[5,3,5,2,3,5,3,4,5],'SOL','house','sol',2850),bot(c,[3,5,3,5,4,3,5,3,2],'ASH','house','ash',3300)]
   const h=match(a,pool)
   begin(pool.find(x=>x.id===h.best!.b)!,h.leader as Run,h.n)
  }
+ }catch{
+  enter('pinned')
+  html(state,'<h2>REPLAY UNAVAILABLE</h2>Recording could not be verified.'+btn('next','NEXT PLAYER'))
+ }finally{lock=false;status()}
 }
 function badge(){
  return sample?'SAMPLE':b.source==='house'?'HOUSE PARTNER':b.source==='guest'?'GUEST':'BOOTH DUO'
@@ -80,7 +99,7 @@ function begin(partner:Run,strong:Run,n:number){
 function showResult(){
  enter('result');idle=since
  html(state,(sample?'<header>'+btn('skip','EXIT SAMPLE')+'</header>':'')+
-   result(a,b,badge()+(mode==='leader'?' · SOLO LEADER':''),leader.id!==best.id?'yes':'',!sample&&!!board.guest&&mode!=='guest',mode!=='best'))
+   result(a,b,badge()+(mode==='leader'?' · SOLO LEADER':''),leader.id!==best.id?'yes':'',!sample&&!!guest&&mode!=='guest',mode!=='best'))
 }
 function full(){
  enter('full');html(state,'<header>'+names(a,b)+btn('skip','SKIP')+'</header><footer>'+badge()+' · FULL REPLAY <span id="score"></span></footer>')
@@ -88,9 +107,13 @@ function full(){
 const dialog=document.querySelector('dialog')!
 const panel=document.getElementById('panel')!
 function settings(){
- panel.innerHTML='<h2>SETTINGS</h2>Move the pointer, drag or rotate with A / D or the arrow keys. Press Esc to leave a run.'+btn('effects','Lower effects · '+(low?'On':'Off'))
+ panel.innerHTML='<h2>SETTINGS</h2>Move the pointer, drag or rotate with A / D or the arrow keys. Press Esc to leave a run.'+btn('effects','Lower effects · '+(low?'On':'Off'))+
+ '<h3>Host controls</h3>'+btn('pin','Record guest challenge')+
+ btn('export','Export summary')+btn('fresh','Start fresh board')+
+ '<small>'+(vault.warning||'Stored on this device')+' · '+board.runs.size+' runs</small>'
 }
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
+ if(lock)return
  const id=(e.target as Element).closest('button')?.id
  if(id==='play')start()
  if(id==='mute'){
@@ -110,6 +133,18 @@ document.addEventListener('click',e=>{
   dialog.showModal()
  }
  if(id==='close')dialog.close()
+ if(id==='export'){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(vault.summary(),null,2)],{type:'application/json'}))
+  const link=document.createElement('a');link.href=url;link.download='duo-summary.json';link.click()
+  URL.revokeObjectURL(url)
+ }
+ if(id==='pin')panel.innerHTML='<h2>GUEST RUN</h2>With guest consent, record and pin the next complete run for comparison. It replaces the pinned guest and stays out of rankings.'+btn('consent','Consent confirmed · Start')
+ if(id==='consent'){dialog.close();guestMode=true;start()}
+ if(id==='fresh')panel.innerHTML='<h2>NEW CHALLENGE?</h2>Start a separate course and empty board. The current event remains archived on this device if storage is available.'+btn('confirm','Confirm fresh board')
+ if(id==='confirm'){
+  lock=true;board=vault.board=fresh();c=board.course;guest=undefined;vault.latest=undefined
+  await vault.write();lock=false;dialog.close();home()
+ }
  if(id==='effects'){effects(!low);settings()}
  if(id==='sample')demo()
  if(id==='next')home()
@@ -119,7 +154,7 @@ document.addEventListener('click',e=>{
   else home()
  }
  if(id==='leader'||id==='best'||id==='guest'){
-  mode=id;b=id==='best'?best:id==='leader'?leader:traces.get(board.guest!.id)!
+  mode=id;b=id==='best'?best:id==='leader'?leader:guest!
   showResult()
  }
 })
@@ -177,6 +212,7 @@ function reveal(ms:number){
 }
 function frame(now:number){
  const ms=Math.max(0,now-since)
+ if(state==='pinned'&&ms>4000)home()
  if(state==='home'||state==='halt'){
   attract(ms)
   
@@ -214,5 +250,9 @@ function frame(now:number){
  }else reveal(ms)
  requestAnimationFrame(frame)
 }
-home();requestAnimationFrame(frame)
-
+async function init(){
+ await vault.init();board=vault.board;c=board.course
+ if(board.guest)try{guest=await vault.load(board.guest)}catch{vault.warning='Guest replay failed validation'}
+ home();requestAnimationFrame(frame)
+}
+void init()
